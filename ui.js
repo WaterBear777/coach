@@ -455,7 +455,7 @@
       var exs = day ? C.planExercises(S.cfg, day.id) : [];
       html += '<div class="wrap" style="margin-bottom:6px"><button class="btn sm ghost" data-act="fill-all" data-val="done">全部完成（未到上限）</button>' +
         '<button class="btn sm ghost" data-act="clear-all">清空</button><span class="badge line" id="trCount">0/' + exs.length + '</span>' +
-        '<span class="tiny muted">最后一组到上限（RPE≤9）即摸顶</span></div>';
+        '<span class="tiny muted">最后一组到上限（RPE≤9）即摸顶；填了次数会自动判定</span></div>';
       exs.forEach(function (ex) {
         var it = d.training.items[ex.id] || (d.training.items[ex.id] = { result: null, w: null, reps: null });
         var r = C.rx(S.cfg, S.db, ex, date);
@@ -741,7 +741,7 @@
         return '<option value="' + o[0] + '"' + (rl.deload === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
       }).join('') + '</select></label>' +
       '<label class="field"><span>减载系数</span><input type="number" step="0.05" data-path="rules.deloadFactor" value="' + rl.deloadFactor + '"></label></div>' +
-      '<div class="field-row" style="margin-top:8px"><label class="field"><span>停滞判定（连续 N 次未摸顶）</span><input type="number" step="1" data-path="rules.stallSessions" value="' + rl.stallSessions + '"></label>' +
+      '<div class="field-row" style="margin-top:8px"><label class="field"><span>停滞判定（连续 N 次未摸顶且重量未变）</span><input type="number" step="1" data-path="rules.stallSessions" value="' + rl.stallSessions + '"></label>' +
       '<label class="field"><span>失败回退倍数（×步进）</span><input type="number" step="0.5" data-path="rules.backoff" value="' + rl.backoff + '"></label></div>' +
       '<div class="small muted" style="margin-top:8px">当前：完成 → 重量不变；最后一组到上限 → +步进；太重 → 回退。减载周不改基线。</div></div></details>';
 
