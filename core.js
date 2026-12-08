@@ -1,4 +1,4 @@
-﻿/* 自然健体 · 电子教练 — 核心逻辑层（纯函数，无 DOM 依赖）
+/* 自然健体 · 电子教练 — 核心逻辑层（纯函数，无 DOM 依赖）
  * 规则：纯双进阶 / 自重进阶 / 联动组 / 手动或按需减载 / 停滞检测 / e1RM / 窗口化告警
  * 在 Node 中可 require，浏览器中挂到 window.Coach
  */
@@ -236,6 +236,8 @@
         if (it.w == null && ex.mode === 'load') it.w = pres.weight;
         if (it.sets == null) it.sets = pres.sets;
         if (it.reps == null) it.reps = it.result === 'hit' ? ex.hi : it.result === 'done' ? Math.max(ex.lo, ex.hi - 1) : ex.lo;
+        // 最后一组次数达到上限 → 自动算摸顶（避免只点“完成”导致永远不加重）
+        if (it.result === 'done' && it.reps != null && Number(it.reps) >= ex.hi) it.result = 'hit';
       }
       var r = advance(cfg, db2, it.id, date, it);
       db2 = r.db; if (r.change) changes.push(r.change);
@@ -378,18 +380,20 @@
     });
     prs.sort(function (a, b) { return b.v - a.v; });
 
-    // 停滞：启用后连续 N 次没有摸顶（重量自然不涨）
+    // 停滞：连续 N 次没有摸顶，且期间重量完全没变
     var stalls = [];
     var since = db.meta.installedAt || '0000-00-00';
     cfg.exercises.forEach(function (ex) {
       var s = db.states[ex.id]; if (!s || !s.log) return;
       var recent = s.log.filter(function (l) { return l.date >= since && l.result !== 'link'; });
-      var need = cfg.rules.stallSessions || 3;
+      var need = Number(cfg.rules.stallSessions) || 5;
       if (recent.length < need) return;
       var tail = recent.slice(-need);
+      if (tail[0].w == null) return;
       var hits = tail.filter(function (l) { return l.result === 'hit'; }).length;
+      var sameWeight = tail.every(function (l) { return l.w === tail[0].w; });
       var misses = tail.filter(function (l) { return l.result === 'heavy' || l.result === 'sets'; }).length;
-      if (hits === 0) stalls.push({ id: ex.id, name: ex.name, base: s.base, sessions: tail.length, misses: misses, date: tail[tail.length - 1].date });
+      if (hits === 0 && sameWeight) stalls.push({ id: ex.id, name: ex.name, base: s.base, sessions: tail.length, misses: misses, date: tail[tail.length - 1].date });
     });
 
     var lastTrain = trs.length ? trs[trs.length - 1].date : null;
