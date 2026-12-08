@@ -1,4 +1,4 @@
-/* 自动生成，来源：训练打卡手册v17 + 训练状态引擎v7 + 引擎导入_2026-11-09_双进阶校准.json */
+﻿/* 自动生成，来源：训练打卡手册v17 + 训练状态引擎v7 + 引擎导入_2026-11-09_双进阶校准.json */
 var __G = (typeof window !== 'undefined' ? window : globalThis);
 __G.SEED = {
  "config": {
@@ -18,7 +18,7 @@ __G.SEED = {
    "deload": "manual",
    "deloadEveryWeeks": 4,
    "deloadFactor": 0.75,
-   "stallSessions": 3,
+   "stallSessions": 5,
    "backoff": 1,
    "upperInc": 2.5,
    "lowerInc": 5
