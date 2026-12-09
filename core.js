@@ -190,7 +190,7 @@
       : (result === 'hit' ? ex.hi : result === 'done' ? Math.max(ex.lo, ex.hi - 1) : ex.lo);
     var wUsed = (item.w != null && !isNaN(item.w)) ? Number(item.w) : pres.weight;
     var entry = {
-      date: date, result: result, w: after, reps: reps,
+      date: date, result: result, w: after, reps: reps, from: before,
       e1rm: (ex.mode === 'load' && wUsed) ? Math.round(e1rm(wUsed, reps) * 10) / 10 : null,
       deload: deload || undefined, note: item.note || undefined
     };
@@ -225,8 +225,35 @@
     return Object.assign({}, db, { records: rs });
   }
 
+  /* ---------- 编辑记录时先回滚当天的影响，避免重复加重 ---------- */
+  function revertTraining(cfg, db, date) {
+    var rec = (db.records || []).filter(function (r) { return r.date === date && r.kind === 'training'; })[0];
+    if (!rec) return db;
+    var states = Object.assign({}, db.states);
+    (rec.data.items || []).forEach(function (it) {
+      var ex = exById(cfg, it.id), st = states[it.id];
+      if (!ex || !st) return;
+      var logs = st.log || [];
+      var same = logs.filter(function (l) { return l.date === date && l.result !== 'link'; });
+      var last = same[same.length - 1];
+      var base = st.base;
+      if (last) {
+        if (last.from != null) base = last.from;
+        else if (last.result === 'hit') base = base - (Number(ex.inc) || 0);
+        else if (last.result === 'heavy') base = base + (Number(ex.inc) || 0) * (Number(cfg.rules.backoff) || 1);
+      }
+      states[it.id] = Object.assign({}, st, {
+        base: base,
+        log: logs.filter(function (l) { return l.date !== date; })
+      });
+    });
+    return Object.assign({}, db, { states: states });
+  }
+
   function commitTraining(cfg, db, date, dayId, items, feel, note) {
-    var changes = [], db2 = db;
+    var hasOld = (db.records || []).some(function (r) { return r.date === date && r.kind === 'training'; });
+    var base = hasOld ? revertTraining(cfg, db, date) : db;
+    var changes = [], db2 = base;
     items.forEach(function (it) {
       if (!it || !it.result) return;
       // 记录里落满处方值，历史才可复算（吨位/组数/e1RM）
