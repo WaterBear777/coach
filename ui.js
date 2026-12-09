@@ -1,4 +1,4 @@
-﻿/* 自然健体 · 电子教练 — 交互层 */
+/* 自然健体 · 电子教练 — 交互层 */
 (function () {
   'use strict';
   var C = window.Coach;
@@ -521,17 +521,21 @@
         delete d.editing.posing;
       } else if (kind === 'training') {
         var day = C.planDay(S.cfg, date); if (!day) return;
-        var items = [];
+        var items = [], auto = 0;
         C.planExercises(S.cfg, day.id).forEach(function (ex) {
           var it = d.training.items[ex.id];
-          if (!it || !it.result) return;
-          items.push({ id: ex.id, result: it.result, w: num(it.w), reps: num(it.reps) });
+          if (!it) return;
+          var hasResult = !!it.result;
+          // 只填了实际重量/次数、没点结果的，按“完成”记录（否则数据会被静默丢掉）
+          if (!hasResult && !it.touched) return;
+          if (!hasResult) auto++;
+          items.push({ id: ex.id, result: it.result || 'done', w: num(it.w), reps: num(it.reps) });
         });
-        if (!items.length) return toast('至少选一个动作的结果');
+        if (!items.length) return toast('至少填一个动作');
         var res = C.commitTraining(S.cfg, S.db, date, day.id, items, d.training.feel, '');
         S.db = res.db;
         var msg = res.changes.length ? res.changes.map(function (c) { return nameOf(C.exById(S.cfg, c.id)).slice(0, 8) + ' ' + c.from + '→' + c.to; }).join('，') : '已记录，重量不变';
-        toast('训练已入库：' + msg, 3200);
+        toast('训练已入库：' + msg + (auto ? '（' + auto + ' 个只填了重量/次数，按完成记录）' : ''), 3600);
         initDraft(date);
         save(); go('home'); return;
       }
@@ -1133,8 +1137,8 @@
     if (act === 'num') {
       var kind = t.getAttribute('data-kind'), qid = t.getAttribute('data-qid'), exId = t.getAttribute('data-ex');
       var d = ensureDraft();
-      if (kind === 'trw') d.training.items[exId].w = num(t.value);
-      else if (kind === 'trr') d.training.items[exId].reps = num(t.value);
+      if (kind === 'trw') { d.training.items[exId].w = num(t.value); d.training.items[exId].touched = true; }
+      else if (kind === 'trr') { d.training.items[exId].reps = num(t.value); d.training.items[exId].touched = true; }
       else d[kind][qid] = t.value;
     }
   }
