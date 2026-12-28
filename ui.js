@@ -80,8 +80,30 @@
     if (!window.Sync) { syncStatus('同步模块未加载'); return Promise.resolve(false); }
     S.sync.busy = true;
     if (!silent) syncStatus('上传中…');
-    var content = JSON.stringify(C.exportPayload(S.cfg, S.db));
-    return window.Sync.update(S.sync.token, S.sync.gist, content).then(function () {
+    function upload() {
+      var content = JSON.stringify(C.exportPayload(S.cfg, S.db));
+      return window.Sync.update(S.sync.token, S.sync.gist, content);
+    }
+    return window.Sync.get(S.sync.token, S.sync.gist).then(function (g) {
+      // 合并远端归档，避免本地缺少归档时覆盖掉云端归档
+      try {
+        var f = g && g.files && g.files[window.Sync.FILE];
+        var remote = JSON.parse(f.content);
+        var ra = (remote.config && remote.config.archive) || [];
+        if (ra.length) {
+          S.cfg.archive = S.cfg.archive || [];
+          var added = false;
+          ra.forEach(function (a) {
+            var key = (a.exercise && a.exercise.id) + '|' + a.archivedAt;
+            if (!S.cfg.archive.some(function (x) { return ((x.exercise && x.exercise.id) + '|' + x.archivedAt) === key; })) { S.cfg.archive.push(a); added = true; }
+          });
+          if (added) { try { localStorage.setItem(LS.cfg, JSON.stringify(S.cfg)); } catch (e) { } }
+        }
+      } catch (e) { /* 远端不可解析时照常上传 */ }
+      return upload();
+    }).catch(function () {
+      return upload();
+    }).then(function () {
       S.sync.busy = false; S.sync.lastAt = Date.now(); saveSync();
       syncStatus('已上传 ' + hhmm());
       return true;
