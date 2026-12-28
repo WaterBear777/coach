@@ -809,6 +809,23 @@
     html += '<div class="tiny muted" id="syncStatus" style="margin-top:6px">' + esc(S.sync.status || (paired ? '已配置' : '未配置')) + '</div>' +
       '</div></details>';
 
+    // 归档动作（旧数据可随时查看）
+    if (S.cfg.archive && S.cfg.archive.length) {
+      html += '<details class="block"><summary>归档动作（旧数据 · ' + S.cfg.archive.length + '）</summary><div class="body">' +
+        '<div class="small muted">换动作/换器械前的历史，保留在这里，不影响当前处方。</div>';
+      S.cfg.archive.forEach(function (a) {
+        var ex = a.exercise || {}, logs = (a.state && a.state.log) || [];
+        html += '<div class="divider-t">' + esc(ex.name || a.id) + ' · 归档 ' + esc(String(a.archivedAt || '').slice(0, 10)) + '</div>' +
+          '<div class="tiny muted">原基线 ' + C.fmtW(a.state && a.state.base) + ' ' + esc(ex.unit || '') + ' · ' + logs.length + ' 条日志 · ' + esc(a.reason || '') + '</div>' +
+          (logs.length ? '<table class="tbl" style="margin-top:6px"><tr><th>日期</th><th>结果</th><th>重量</th><th>次数</th><th>e1RM</th></tr>' +
+            logs.map(function (l) {
+              return '<tr><td>' + C.fmtMD(l.date) + '</td><td>' + fmtResult(l.result) + '</td><td class="mono">' + (l.w != null ? C.fmtW(l.w) : '—') + '</td>' +
+                '<td class="mono">' + (l.reps || '—') + '</td><td class="mono">' + (l.e1rm || '—') + '</td></tr>';
+            }).join('') + '</table>' : '');
+      });
+      html += '</div></details>';
+    }
+
     // 数据
     html += '<details class="block"><summary>数据与备份</summary><div class="body">' +
       '<div class="small muted">数据只存在这台设备的浏览器里。换设备/清缓存前先导出。</div>' +
