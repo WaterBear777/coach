@@ -91,10 +91,10 @@
     cfg.exercises.forEach(function (ex) {
       var s = db.states[ex.id];
       if (!s) {
-        db.states[ex.id] = { base: ex.mode === 'untracked' ? null : (ex.mode === 'bodyweight' ? 0 : ex.w), log: [] };
+        db.states[ex.id] = { base: ex.mode === 'untracked' ? null : (ex.mode === 'bodyweight' || ex.mode === 'level' ? 0 : ex.w), log: [] };
       } else {
         if (!Array.isArray(s.log)) s.log = [];
-        if (s.base === undefined) s.base = (ex.mode === 'untracked' ? null : ex.w);
+        if (s.base === undefined) s.base = (ex.mode === 'untracked' ? null : (ex.mode === 'level' ? 0 : ex.w));
       }
     });
     return db;
@@ -142,6 +142,18 @@
       return { sets: sets, lo: lo, hi: hi, weight: add, base: add, deload: deload,
         weightText: wtext, repsText: lo + '-' + hi, note: ex.note || '' };
     }
+    if (ex.mode === 'level') {
+      var lvls = ex.levels || [];
+      var idx = clamp(Math.round(Number(base) || 0), 0, Math.max(0, lvls.length - 1));
+      var lv = lvls[idx] || { name: ex.name, lo: ex.lo, hi: ex.hi, sets: ex.sets };
+      var lvLo = lv.lo != null ? lv.lo : ex.lo;
+      var lvHi = lv.hi != null ? lv.hi : ex.hi;
+      var lvSets = lv.sets != null ? lv.sets : ex.sets;
+      if (deload) lvSets = Math.max(1, Math.ceil(lvSets / 2));
+      return { sets: lvSets, lo: lvLo, hi: lvHi, weight: null, base: idx, deload: deload,
+        weightText: lv.name || ex.name, repsText: lvLo + '-' + lvHi, note: ex.note || '',
+        levelIndex: idx, levelCount: lvls.length, levelName: lv.name || ex.name };
+    }
     return { sets: sets, lo: lo, hi: hi, weight: weight, base: base, deload: deload,
       weightText: fmtW(weight) + unitShort(ex), repsText: lo + '-' + hi, note: ex.note || '' };
   }
@@ -170,7 +182,22 @@
       var actual = Number(item.w);
       if (Math.abs(actual - pres.weight) > 0.001) { after = actual; reason = '按实际重量校准'; }
     }
-    if (!deload && ex.mode !== 'untracked') {
+    if (ex.mode === 'level') {
+      var lvls2 = ex.levels || [];
+      var maxLv = Math.max(0, lvls2.length - 1);
+      if (deload) {
+        reason = '减载周，不升档';
+      } else if (result === 'hit') {
+        if (before < maxLv) {
+          after = before + 1;
+          reason = '升档 → ' + (lvls2[after] ? lvls2[after].name : '下一档');
+        } else {
+          reason = '已是最高档';
+        }
+      } else if (result === 'heavy') {
+        reason = '难度不变';
+      }
+    } else if (!deload && ex.mode !== 'untracked') {
       var inc = Number(ex.inc) || 0;
       var step = inc * (cfg.rules.backoff == null ? 1 : cfg.rules.backoff);
       if (result === 'hit') {
@@ -187,7 +214,7 @@
     }
 
     var reps = item.reps != null && !isNaN(item.reps) ? Number(item.reps)
-      : (result === 'hit' ? ex.hi : result === 'done' ? Math.max(ex.lo, ex.hi - 1) : ex.lo);
+      : (result === 'hit' ? pres.hi : result === 'done' ? Math.max(pres.lo, pres.hi - 1) : pres.lo);
     var wUsed = (item.w != null && !isNaN(item.w)) ? Number(item.w) : pres.weight;
     var entry = {
       date: date, result: result, w: after, reps: reps, from: before,
@@ -262,9 +289,9 @@
         var pres = rx(cfg, db2, ex, date);
         if (it.w == null && ex.mode === 'load') it.w = pres.weight;
         if (it.sets == null) it.sets = pres.sets;
-        if (it.reps == null) it.reps = it.result === 'hit' ? ex.hi : it.result === 'done' ? Math.max(ex.lo, ex.hi - 1) : ex.lo;
+        if (it.reps == null) it.reps = it.result === 'hit' ? pres.hi : it.result === 'done' ? Math.max(pres.lo, pres.hi - 1) : pres.lo;
         // 最后一组次数达到上限 → 自动算摸顶（避免只点“完成”导致永远不加重）
-        if (it.result === 'done' && it.reps != null && Number(it.reps) >= ex.hi) it.result = 'hit';
+        if (it.result === 'done' && it.reps != null && Number(it.reps) >= pres.hi) it.result = 'hit';
       }
       var r = advance(cfg, db2, it.id, date, it);
       db2 = r.db; if (r.change) changes.push(r.change);
@@ -551,7 +578,7 @@
     cfg.exercises.forEach(function (ex) {
       var s = db.states[ex.id];
       if (s && s.log && s.log.length && s.log[s.log.length - 1].date >= st.week.from) {
-        ch.push(ex.name.replace(/[★]/g, '') + ' ' + (ex.mode === 'bodyweight' ? '自重+' + fmtW(s.base) : ex.mode === 'untracked' ? ex.unit : fmtW(s.base) + 'kg'));
+      ch.push(ex.name.replace(/[★]/g, '') + ' ' + (ex.mode === 'bodyweight' ? '自重+' + fmtW(s.base) : ex.mode === 'untracked' ? ex.unit : ex.mode === 'level' ? (((ex.levels || [])[clamp(Math.round(Number(s.base) || 0), 0, Math.max(0, (ex.levels || []).length - 1))] || {}).name || '难度档') : fmtW(s.base) + 'kg'));
       }
     });
     if (ch.length) lines.push('下周处方：' + ch.join('｜'));
