@@ -202,6 +202,15 @@
   function toneOf(r) { var x = C.RESULT[r]; return x ? x.tone : 'mid'; }
   function nameOf(ex) { return ex.name.replace(/[★]/g, '').trim(); }
   function linkCount(link) { return link ? S.cfg.exercises.filter(function (e) { return e.link === link; }).length : 1; }
+  function logWeightLabel(ex, ll) {
+    if (!ll) return '—';
+    if (ex && ex.mode === 'level') {
+      var lv = (ex.levels || [])[Number(ll.w)];
+      return lv && lv.name ? lv.name : ('第 ' + (Number(ll.w) + 1) + ' 档');
+    }
+    if (ll.w == null) return '—';
+    return C.fmtW(ll.w) + (ex && ex.mode === 'bodyweight' ? 'kg负重' : 'kg');
+  }
   function star(ex) { return ex.star ? '<span class="tag-star">★</span> ' : ''; }
   function pct(a, b) { return b ? Math.max(0, Math.min(100, Math.round(a / b * 100))) : 0; }
   function lastWeight() {
@@ -346,7 +355,7 @@
       exs.forEach(function (ex) {
         var r = C.rx(S.cfg, S.db, ex, date);
         var ll = C.lastLog(S.db, ex.id);
-        var lastTxt = ll ? C.fmtMD(ll.date) + ' ' + (ll.result === 'link' ? '联动' : (ll.w != null ? C.fmtW(ll.w) + (ex.mode === 'bodyweight' ? 'kg负重' : 'kg') : '—') + ' ' + fmtResult(ll.result)) : '首次';
+        var lastTxt = ll ? C.fmtMD(ll.date) + ' ' + (ll.result === 'link' ? '联动' : logWeightLabel(ex, ll) + ' ' + fmtResult(ll.result)) : '首次';
         var rec = todayRecs.filter(function (x) { return x.kind === 'training'; })[0];
         var logged = rec && (rec.data.items || []).filter(function (i) { return i.id === ex.id; })[0];
         html += '<div class="ex-row"><div class="col"><div class="ex-name">' + star(ex) + esc(nameOf(ex)) + '</div>' +
@@ -491,11 +500,15 @@
           ['hit', 'done', 'heavy', 'sets', 'body'].map(function (k) {
             return '<button type="button" class="chip sm ' + (it.result === k ? 'on ' + toneOf(k) : '') + '" data-act="pick" data-kind="training" data-ex="' + ex.id + '" data-val="' + k + '">' + C.RESULT[k].label + '</button>';
           }).join('') + '</div>' +
-          '<div class="field-row" style="margin-top:6px">' +
-          '<label class="field"><span>实际重量' + (ex.mode === 'bodyweight' ? '（负重，0=自重）' : ex.mode === 'untracked' ? '（不计重）' : '') + '</span>' +
-          '<input type="number" step="0.5" data-act="num" data-kind="trw" data-ex="' + ex.id + '" value="' + (it.w != null ? it.w : '') + '"' + (ex.mode === 'untracked' ? ' disabled' : '') + '></label>' +
-          '<label class="field"><span>最后一组次数</span><input type="number" step="1" data-act="num" data-kind="trr" data-ex="' + ex.id + '" value="' + (it.reps != null ? it.reps : '') + '" placeholder="到 ' + ex.hi + ' 算摸顶"></label>' +
-          '</div></div>';
+          (ex.mode === 'level'
+            ? '<div class="field-row" style="margin-top:6px">' +
+              '<label class="field"><span>当前档位</span><div class="small" style="padding:9px 10px;border:1px solid var(--line);border-radius:10px">' + esc(r.weightText) + '</div></label>' +
+              '<label class="field"><span>最后一组次数</span><input type="number" step="1" data-act="num" data-kind="trr" data-ex="' + ex.id + '" value="' + (it.reps != null ? it.reps : '') + '" placeholder="到 ' + r.hi + ' 算摸顶"></label></div></div>'
+            : '<div class="field-row" style="margin-top:6px">' +
+              '<label class="field"><span>实际重量' + (ex.mode === 'bodyweight' ? '（负重，0=自重）' : ex.mode === 'untracked' ? '（不计重）' : '') + '</span>' +
+              '<input type="number" step="0.5" data-act="num" data-kind="trw" data-ex="' + ex.id + '" value="' + (it.w != null ? it.w : '') + '"' + (ex.mode === 'untracked' ? ' disabled' : '') + '></label>' +
+              '<label class="field"><span>最后一组次数</span><input type="number" step="1" data-act="num" data-kind="trr" data-ex="' + ex.id + '" value="' + (it.reps != null ? it.reps : '') + '" placeholder="到 ' + r.hi + ' 算摸顶"></label>' +
+              '</div></div>');
       });
       html += '<div style="margin-top:10px"><div class="small muted" style="margin-bottom:6px">今天整体感觉</div><div class="chips auto" data-chipgroup="feel:feel">' +
         C.FEEL.map(function (f) { return '<button type="button" class="chip sm ' + (d.training.feel === f ? 'on' : '') + '" data-act="pick" data-kind="feel" data-qid="feel" data-val="' + f + '">' + f + '</button>'; }).join('') +
@@ -621,23 +634,36 @@
 
   function adjustSheet(exId) {
     var ex = C.exById(S.cfg, exId), st = S.db.states[exId], r = C.rx(S.cfg, S.db, ex, C.today());
-    openSheet('<div class="sheet-h"><div class="sheet-t">' + esc(nameOf(ex)) + '</div><button class="btn sm ghost" data-act="close-sheet">关闭</button></div>' +
-      '<div class="tiny muted" style="margin-bottom:8px">改的是「下一次的起点」，不会改写历史记录。' + (ex.link && linkCount(ex.link) > 1 ? '此动作在联动组内，改重量会同步到同组动作。' : '') + '</div>' +
-      '<div class="field-row"><label class="field"><span>当前重量（' + esc(ex.unit) + '）</span><input id="fBase" type="number" step="0.5" value="' + (st.base != null ? st.base : '') + '"></label>' +
-      '<label class="field"><span>组数</span><input id="fSets" type="number" step="1" min="1" value="' + ex.sets + '"></label></div>' +
-      '<div class="field-row three" style="margin-top:8px"><label class="field"><span>次数下限</span><input id="fLo" type="number" step="1" value="' + ex.lo + '"></label>' +
-      '<label class="field"><span>次数上限</span><input id="fHi" type="number" step="1" value="' + ex.hi + '"></label>' +
-      '<label class="field"><span>步进</span><input id="fInc" type="number" step="0.5" value="' + ex.inc + '"></label></div>' +
-      '<div class="tiny muted" style="margin-top:8px">最后一组摸到 ' + ex.hi + ' 次 → 下次 ' + r.weightText + ' + ' + ex.inc + 'kg；太重则回退一档。</div>' +
-      '<div class="spacer"></div><div class="field-row"><button class="btn primary" data-act="adjust-save" data-ex="' + exId + '">保存</button>' +
-      '<button class="btn ghost" data-act="adjust-reset" data-ex="' + exId + '">恢复默认基线</button></div>');
+    var isLevel = ex.mode === 'level';
+    var html = '<div class="sheet-h"><div class="sheet-t">' + esc(nameOf(ex)) + '</div><button class="btn sm ghost" data-act="close-sheet">关闭</button></div>' +
+      '<div class="tiny muted" style="margin-bottom:8px">' + (isLevel
+        ? '这是难度阶梯动作：到当前档次上限后，下次自动升到下一档，不按重量进阶。'
+        : '改的是「下一次的起点」，不会改写历史记录。' + (ex.link && linkCount(ex.link) > 1 ? '此动作在联动组内，改重量会同步到同组动作。' : '')) + '</div>';
+    if (isLevel) {
+      html += '<label class="field"><span>当前档位</span><select id="fLevel">' +
+        (ex.levels || []).map(function (lv, i) {
+          return '<option value="' + i + '"' + (i === r.levelIndex ? ' selected' : '') + '>' + esc(lv.name) + ' · ' + lv.lo + '-' + lv.hi + '</option>';
+        }).join('') + '</select></label>' +
+        '<div class="tiny muted" style="margin-top:8px">最后一组摸到当前档上限 → 下次自动升档。' + ((ex.levels || []).length ? '共 ' + ex.levels.length + ' 档。' : '') + '</div>';
+    } else {
+      html += '<div class="field-row"><label class="field"><span>当前重量（' + esc(ex.unit) + '）</span><input id="fBase" type="number" step="0.5" value="' + (st.base != null ? st.base : '') + '"></label>' +
+        '<label class="field"><span>组数</span><input id="fSets" type="number" step="1" min="1" value="' + ex.sets + '"></label></div>' +
+        '<div class="field-row three" style="margin-top:8px"><label class="field"><span>次数下限</span><input id="fLo" type="number" step="1" value="' + ex.lo + '"></label>' +
+        '<label class="field"><span>次数上限</span><input id="fHi" type="number" step="1" value="' + ex.hi + '"></label>' +
+        '<label class="field"><span>步进</span><input id="fInc" type="number" step="0.5" value="' + ex.inc + '"></label></div>' +
+        '<div class="tiny muted" style="margin-top:8px">最后一组摸到 ' + ex.hi + ' 次 → 下次 ' + r.weightText + ' + ' + ex.inc + 'kg；太重则回退一档。</div>';
+    }
+    html += '<div class="spacer"></div><div class="field-row"><button class="btn primary" data-act="adjust-save" data-ex="' + exId + '">保存</button>' +
+      '<button class="btn ghost" data-act="adjust-reset" data-ex="' + exId + '">恢复默认</button></div>';
+    openSheet(html);
   }
 
   function histSheet(exId) {
     var ex = C.exById(S.cfg, exId), logs = (S.db.states[exId].log || []).slice(-14).reverse();
-    var body = logs.length ? '<table class="tbl"><tr><th>日期</th><th>结果</th><th>重量</th><th>次数</th><th>e1RM</th></tr>' +
+    var body = logs.length ? '<table class="tbl"><tr><th>日期</th><th>结果</th><th>重量/档位</th><th>次数</th><th>e1RM</th></tr>' +
       logs.map(function (l) {
-        return '<tr><td>' + C.fmtMD(l.date) + '</td><td>' + fmtResult(l.result) + '</td><td class="mono">' + (l.w != null ? C.fmtW(l.w) : '—') + '</td>' +
+        var wl = ex.mode === 'level' ? (((ex.levels || [])[Number(l.w)] || {}).name || ('第 ' + (Number(l.w) + 1) + ' 档')) : (l.w != null ? C.fmtW(l.w) : '—');
+        return '<tr><td>' + C.fmtMD(l.date) + '</td><td>' + fmtResult(l.result) + '</td><td class="mono">' + wl + '</td>' +
           '<td class="mono">' + (l.reps || '—') + '</td><td class="mono">' + (l.e1rm || '—') + '</td></tr>';
       }).join('') + '</table>' : '<div class="empty">还没有记录</div>';
     openSheet('<div class="sheet-h"><div class="sheet-t">' + esc(nameOf(ex)) + ' · 历史</div><button class="btn sm ghost" data-act="close-sheet">关闭</button></div>' + body);
@@ -751,8 +777,10 @@
       var exs = C.planExercises(S.cfg, day.id);
       html += '<div class="divider-t">' + day.label + ' · ' + esc(day.name) + '</div>';
       exs.forEach(function (ex) {
+        var modeTxt = ex.mode === 'level' ? ('难度阶梯（' + (ex.levels || []).length + '档）') : ex.mode;
+        var paramTxt = ex.mode === 'level' ? '' : ' · +' + ex.inc;
         html += '<div class="row" style="padding:5px 0"><div class="col"><div class="small">' + star(ex) + esc(nameOf(ex)) + '</div>' +
-          '<div class="tiny muted">' + ex.mode + ' · ' + ex.sets + '×' + ex.lo + '-' + ex.hi + ' · +' + ex.inc + ' · ' + esc(ex.group) + '</div></div>' +
+          '<div class="tiny muted">' + modeTxt + ' · ' + ex.sets + '×' + ex.lo + '-' + ex.hi + paramTxt + ' · ' + esc(ex.group) + '</div></div>' +
           '<div class="wrap"><button class="btn sm ghost" data-act="edit-ex" data-ex="' + ex.id + '">编辑</button>' +
           '<button class="btn sm ghost danger" data-act="del-ex" data-ex="' + ex.id + '">删</button></div></div>';
       });
@@ -878,7 +906,7 @@
       S.cfg.days.map(function (d) { return '<option value="' + d.id + '"' + (d.id === ex.day ? ' selected' : '') + '>' + d.label + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>肌群</span><select id="eGroup">' + groups.map(function (g) { return '<option' + (g === ex.group ? ' selected' : '') + '>' + g + '</option>'; }).join('') + '</select></label></div>' +
       '<div class="field-row" style="margin-top:8px"><label class="field"><span>计时方式</span><select id="eMode">' +
-      [['load', '杠铃/器械（kg）'], ['bodyweight', '自重（可负重）'], ['untracked', '不计重（中档/自重）']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === ex.mode ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
+      [['load', '杠铃/器械（kg）'], ['bodyweight', '自重（可负重）'], ['untracked', '不计重（中档/自重）'], ['level', '难度阶梯（自重）']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === ex.mode ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
       '</select></label><label class="field"><span>单位</span><input id="eUnit" value="' + esc(ex.unit) + '"></label></div>' +
       '<div class="field-row three" style="margin-top:8px"><label class="field"><span>基线重量</span><input id="eW" type="number" step="0.5" value="' + (ex.w != null ? ex.w : 0) + '"></label>' +
       '<label class="field"><span>组数</span><input id="eSets" type="number" step="1" value="' + ex.sets + '"></label>' +
@@ -1043,6 +1071,12 @@
     if (act === 'hist') { histSheet(t.getAttribute('data-ex')); return; }
     if (act === 'adjust-save') {
       var id = t.getAttribute('data-ex'), ex = C.exById(S.cfg, id), st = S.db.states[id];
+      if (ex.mode === 'level') {
+        var lvIdx = el('fLevel') ? num(el('fLevel').value) : null;
+        if (lvIdx != null) S.db.states[id] = Object.assign({}, st, { base: lvIdx });
+        save(); closeSheet(); render(); toast('已更新：' + nameOf(ex));
+        return;
+      }
       var base = num(el('fBase').value), lo = num(el('fLo').value), hi = num(el('fHi').value), inc = num(el('fInc').value), sets = num(el('fSets').value);
       if (lo == null || hi == null || lo < 1 || hi <= lo) return toast('次数区间不对：上限要大于下限');
       if (inc == null || inc <= 0) return toast('步进必须大于 0');
@@ -1062,7 +1096,7 @@
       var rid = t.getAttribute('data-ex'), rex = C.exById(S.cfg, rid);
       var def = rex.def || {};
       rex.lo = def.lo || rex.lo; rex.hi = def.hi || rex.hi; rex.inc = def.inc || rex.inc; rex.sets = def.sets || rex.sets;
-      S.db.states[rid] = Object.assign({}, S.db.states[rid], { base: rex.mode === 'bodyweight' ? 0 : (def.base != null ? def.base : rex.w) });
+      S.db.states[rid] = Object.assign({}, S.db.states[rid], { base: (rex.mode === 'bodyweight' || rex.mode === 'level') ? 0 : (def.base != null ? def.base : rex.w) });
       save(); closeSheet(); render(); toast('已恢复默认');
       return;
     }
@@ -1155,6 +1189,8 @@
     if (!ex.def) ex.def = { lo: ex.lo, hi: ex.hi, inc: ex.inc, sets: ex.sets, base: ex.w };
     var idx = -1;
     S.cfg.exercises.forEach(function (e, i) { if (e.id === id) idx = i; });
+    if (idx >= 0 && S.cfg.exercises[idx].levels) ex.levels = S.cfg.exercises[idx].levels;
+    if (ex.mode === 'level' && !ex.levels) ex.levels = [{ name: name, lo: ex.lo, hi: ex.hi, sets: ex.sets }];
     if (idx >= 0) S.cfg.exercises[idx] = Object.assign({}, S.cfg.exercises[idx], ex);
     else S.cfg.exercises.push(ex);
     C.ensure(S.cfg, S.db);
